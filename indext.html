@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AuroTrade Gold Platform</title>
+  
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <!-- React & ReactDOM -->
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  
+  <!-- Babel for in-browser JSX compilation -->
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+  <style>
+    /* Hide scrollbar for a cleaner TV look */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    // --- Inline Icon Components (Replacing lucide-react) ---
+    const TrendingUp = ({ size = 24, strokeWidth = 2, className = "" }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
+    );
+    const TrendingDown = ({ size = 24, strokeWidth = 2, className = "" }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}><polyline points="22 17 13.5 8.5 8.5 13.5 2 7"/><polyline points="16 17 22 17 22 11"/></svg>
+    );
+    const Activity = ({ size = 24, strokeWidth = 2, className = "" }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+    );
+    const ArrowRightLeft = ({ size = 24, strokeWidth = 2, className = "" }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}><path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/></svg>
+    );
+    const Radio = ({ size = 24, strokeWidth = 2, className = "" }) => (
+      <svg xmlns="http://www.w3.org/2000/svg" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="2"/><path d="M16.24 7.76a6 6 0 0 1 0 8.49m-8.48 0a6 6 0 0 1 0-8.49m11.31-2.82a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/></svg>
+    );
+
+    // --- Helper Components ---
+    const MiniChart = ({ data }) => {
+      const min = Math.min(...data.map(d => d.low));
+      const max = Math.max(...data.map(d => d.high));
+      const range = max - min || 1;
+      const candleWidth = 100 / data.length;
+
+      return (
+        <svg viewBox="0 0 100 100" className="w-24 h-12 overflow-visible" preserveAspectRatio="none">
+          {data.map((c, i) => {
+            const isBull = c.close >= c.open;
+            const color = isBull ? '#10b981' : '#f43f5e';
+            const x = i * candleWidth;
+            const yTop = 100 - ((c.high - min) / range) * 100;
+            const yBottom = 100 - ((c.low - min) / range) * 100;
+            const yBodyTop = 100 - ((Math.max(c.open, c.close) - min) / range) * 100;
+            const yBodyBottom = 100 - ((Math.min(c.open, c.close) - min) / range) * 100;
+            const bodyHeight = Math.max(1, yBodyBottom - yBodyTop);
+
+            return (
+              <g key={i}>
+                <line x1={x + candleWidth / 2} y1={yTop} x2={x + candleWidth / 2} y2={yBottom} stroke={color} strokeWidth="1" />
+                <rect x={x + candleWidth * 0.1} y={yBodyTop} width={candleWidth * 0.8} height={bodyHeight} fill={color} />
+              </g>
+            );
+          })}
+        </svg>
+      );
+    };
+
+    // --- Main TV Application ---
+    function App() {
+      const generateHistory = (basePrice, volatility) => {
+        let p = basePrice;
+        return Array.from({ length: 45 }).map(() => {
+          const open = p;
+          const close = p + (Math.random() - 0.5) * volatility;
+          const high = Math.max(open, close) + Math.random() * volatility * 0.5;
+          const low = Math.min(open, close) - Math.random() * volatility * 0.5;
+          p = close;
+          return { open, high, low, close };
+        });
+      };
+
+      // --- State ---
+      const [assets, setAssets] = useState([
+        { id: 'XAU', name: 'Gold', type: 'Commodities', symbol: 'XAU/USD', price: 2345.60, history: generateHistory(2345.60, 5) },
+        { id: 'WTI', name: 'Crude Oil', type: 'Commodities', symbol: 'WTI', price: 82.40, history: generateHistory(82.40, 0.5) },
+        { id: 'NDX', name: 'NASDAQ 100', type: 'Indices', symbol: 'NDX', price: 18250.00, history: generateHistory(18250.00, 40) },
+        { id: 'BTC', name: 'Bitcoin', type: 'Crypto', symbol: 'BTC/USD', price: 68450.00, history: generateHistory(68450.00, 200) },
+      ]);
+
+      const [selectedAssetId, setSelectedAssetId] = useState('XAU');
+      const selectedAsset = assets.find(a => a.id === selectedAssetId);
+      const tickRef = useRef(0);
+
+      // --- TV Remote Simulation (Keyboard Navigation) ---
+      useEffect(() => {
+        const handleKeyDown = (e) => {
+          const currentIndex = assets.findIndex(a => a.id === selectedAssetId);
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            const nextIndex = (currentIndex + 1) % assets.length;
+            setSelectedAssetId(assets[nextIndex].id);
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            const prevIndex = (currentIndex - 1 + assets.length) % assets.length;
+            setSelectedAssetId(assets[prevIndex].id);
+          }
+        };
+
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+      }, [assets, selectedAssetId]);
+
+      // --- Real-time market simulation ---
+      useEffect(() => {
+        const interval = setInterval(() => {
+          tickRef.current += 1;
+          const shouldPushNewCandle = tickRef.current >= 5;
+
+          setAssets(prevAssets => prevAssets.map(asset => {
+            const volatility = asset.price * 0.001; 
+            const change = (Math.random() - 0.5) * volatility;
+            const newPrice = +(asset.price + change).toFixed(2);
+            
+            const newHistory = [...asset.history];
+            let currentCandle = { ...newHistory[newHistory.length - 1] };
+            
+            currentCandle.close = newPrice;
+            currentCandle.high = Math.max(currentCandle.high, newPrice);
+            currentCandle.low = Math.min(currentCandle.low, newPrice);
+            newHistory[newHistory.length - 1] = currentCandle;
+
+            if (shouldPushNewCandle) {
+              newHistory.push({ open: newPrice, high: newPrice, low: newPrice, close: newPrice });
+              newHistory.shift();
+            }
+
+            return { ...asset, price: newPrice, history: newHistory };
+          }));
+
+          if (tickRef.current >= 5) tickRef.current = 0;
+        }, 2000);
+
+        return () => clearInterval(interval);
+      }, []);
+
+      // --- Compute Chart & Signal Math ---
+      const getChartData = () => {
+        if (!selectedAsset) return null;
+        const data = selectedAsset.history;
+        
+        // Calculate SMA
+        const smaPeriod = 5;
+        const smaData = data.map((_, i, arr) => {
+          if (i < smaPeriod - 1) return null;
+          return arr.slice(i - smaPeriod + 1, i + 1).reduce((sum, val) => sum + val.close, 0) / smaPeriod;
+        });
+
+        // Extrapolate prediction
+        const futurePointsCount = 10; // Extended for wider TV screen
+        const lastSma = smaData[smaData.length - 1];
+        const prevSma = smaData[smaData.length - 2] || lastSma;
+        const slope = lastSma - prevSma;
+        const futurePoints = Array.from({ length: futurePointsCount }).map((_, i) => lastSma + (slope * (i + 1)));
+
+        // Viewport Calculations
+        const allValues = [...data.map(d => d.high), ...data.map(d => d.low), ...futurePoints];
+        const min = Math.min(...allValues);
+        const max = Math.max(...allValues);
+        const range = max - min || 1;
+
+        // Massive 16:9 Canvas proportions
+        const vWidth = 1400;
+        const vHeight = 600; 
+        const totalSlots = data.length + futurePointsCount;
+        const candleWidth = vWidth / totalSlots;
+        const padding = candleWidth * 0.2;
+        const bodyWidth = candleWidth - padding * 2;
+        const getY = (price) => vHeight - ((price - min) / range) * vHeight;
+        const getX = (index) => index * candleWidth + candleWidth / 2;
+
+        // --- Signal Angle Calculation ---
+        const yStart = getY(lastSma);
+        const yEnd = getY(futurePoints[futurePoints.length - 1]);
+        const deltaY = yStart - yEnd; 
+        const deltaX = futurePointsCount * candleWidth;
+        
+        const angle = Math.atan2(deltaY, deltaX) * (180 / Math.PI);
+        
+        let signal = 'HOLD';
+        if (angle >= 2) signal = 'BUY';
+        else if (angle <= -2) signal = 'SELL';
+
+        return { 
+          data, smaData, futurePoints, futurePointsCount, 
+          vWidth, vHeight, candleWidth, bodyWidth, padding, 
+          getY, getX, lastSma, angle, signal 
+        };
+      };
+
+      const chartInfo = getChartData();
+
+      return (
+        <div className="min-h-screen bg-neutral-900 flex items-center justify-center p-4 md:p-10 font-sans selection:bg-transparent">
+          
+          {/* Smart TV Physical Bezel Wrapper */}
+          <div className="w-full max-w-[1920px] aspect-video bg-slate-50 rounded-xl md:rounded-[1rem] shadow-[0_0_100px_rgba(0,0,0,0.8)] border-[6px] md:border-[12px] border-neutral-800 relative overflow-hidden flex flex-row ring-1 ring-white/10">
+            
+            {/* TV Screen Reflection/Glare */}
+            <div className="absolute top-0 left-0 right-0 h-1/2 bg-gradient-to-b from-white/10 to-transparent pointer-events-none z-50"></div>
+
+            {/* --- LEFT SIDEBAR: TV NAVIGATION (25%) --- */}
+            <div className="w-[30%] lg:w-[25%] bg-white border-r border-slate-200 flex flex-col z-10 shadow-2xl shadow-slate-200/50">
+              
+              {/* Branding */}
+              <div className="px-8 py-10 border-b border-slate-100 flex flex-col gap-2">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-xl bg-blue-600 flex items-center justify-center text-white font-black text-2xl shadow-lg shadow-blue-600/30">A</div>
+                  <span className="font-extrabold text-slate-800 tracking-tighter text-3xl">AuroTrade</span>
+                </div>
+                <div className="flex items-center gap-2 text-slate-400 font-semibold text-sm tracking-widest uppercase mt-2">
+                  <Radio size={16} className="animate-pulse text-rose-500" /> Live Feed
+                </div>
+              </div>
+
+              {/* Watchlist / Remote Selector */}
+              <div className="flex-1 overflow-y-auto no-scrollbar py-6">
+                <h3 className="text-sm font-black text-slate-300 mb-6 px-8 uppercase tracking-widest">Select Market</h3>
+                <div className="flex flex-col gap-3 px-4">
+                  {assets.map((asset) => {
+                    const isSelected = selectedAssetId === asset.id;
+                    const firstPrice = asset.history[0].open;
+                    const changePct = ((asset.price - firstPrice) / firstPrice) * 100;
+                    const isPositive = asset.price >= firstPrice;
+
+                    return (
+                      <div 
+                        key={asset.id} 
+                        onClick={() => setSelectedAssetId(asset.id)}
+                        className={`p-4 rounded-2xl flex items-center justify-between cursor-pointer transition-all duration-300 ${isSelected ? 'bg-blue-600 shadow-[0_8px_20px_rgba(37,99,235,0.3)] scale-[1.02] ring-4 ring-blue-600/20' : 'bg-transparent hover:bg-slate-100 opacity-70 hover:opacity-100'}`}
+                      >
+                        <div>
+                          <h4 className={`font-black text-xl tracking-tight ${isSelected ? 'text-white' : 'text-slate-800'}`}>{asset.symbol}</h4>
+                          <p className={`text-xs font-bold tracking-wide mt-1 ${isSelected ? 'text-blue-200' : 'text-slate-400'}`}>{asset.name}</p>
+                        </div>
+                        
+                        <div className="text-right flex flex-col items-end">
+                          <div className="hidden xl:block mb-1 opacity-80">
+                            {/* Render simple white/dark minichart depending on selection */}
+                            <svg viewBox="0 0 100 100" className="w-14 h-6" preserveAspectRatio="none">
+                              <polyline 
+                                points={asset.history.map((c, i) => `${i * (100/asset.history.length)},${100 - ((c.close - Math.min(...asset.history.map(h=>h.close))) / (Math.max(...asset.history.map(h=>h.close)) - Math.min(...asset.history.map(h=>h.close)) || 1)) * 100}`).join(' ')} 
+                                fill="none" 
+                                stroke={isSelected ? '#ffffff' : (isPositive ? '#10b981' : '#f43f5e')} 
+                                strokeWidth="4" 
+                                strokeLinecap="round" 
+                                strokeLinejoin="round" 
+                              />
+                            </svg>
+                          </div>
+                          <p className={`text-base font-black mt-0.5 flex items-center justify-end gap-1 ${isSelected ? 'text-white' : (isPositive ? 'text-emerald-500' : 'text-rose-500')}`}>
+                            {isPositive ? <TrendingUp size={16} strokeWidth={3} /> : <TrendingDown size={16} strokeWidth={3} />}
+                            {Math.abs(changePct).toFixed(2)}%
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+              
+              {/* TV Interaction Hint */}
+              <div className="p-6 bg-slate-50 border-t border-slate-100 flex items-center gap-4 text-slate-400 font-bold text-sm justify-center uppercase tracking-widest">
+                <div className="flex flex-col gap-1">
+                  <div className="w-8 h-6 rounded bg-slate-200 border-b-2 border-slate-300 flex items-center justify-center text-slate-500 text-xs">▲</div>
+                  <div className="w-8 h-6 rounded bg-slate-200 border-b-2 border-slate-300 flex items-center justify-center text-slate-500 text-xs">▼</div>
+                </div>
+                Use Keyboard Arrows to switch
+              </div>
+            </div>
+
+            {/* --- RIGHT PANEL: MASSIVE MONITORING DISPLAY (75%) --- */}
+            <div className="flex-1 flex flex-col bg-slate-50 relative z-0">
+              
+              {/* Main Header & Trend Signal System */}
+              <div className="px-10 pt-10 pb-6 flex justify-between items-start">
+                <div>
+                  <div className="flex items-center gap-3 mb-2">
+                    <h1 className="text-4xl font-black text-slate-800 tracking-tight">{selectedAsset.name}</h1>
+                    <span className="px-3 py-1 bg-slate-200 text-slate-600 rounded-lg text-lg font-bold tracking-widest">{selectedAsset.symbol}</span>
+                  </div>
+                  
+                  <div className="flex items-center gap-6 mt-4">
+                    <h2 className="text-6xl font-light tracking-tighter text-slate-900 drop-shadow-sm">
+                      ${selectedAsset.price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                    </h2>
+                  </div>
+                </div>
+                
+                {/* --- TREND ANALYSIS BADGE --- */}
+                <div className="flex flex-col items-end">
+                  <span className="text-xs font-black text-slate-400 tracking-widest uppercase mb-2">AI Trend Forecast</span>
+                  {chartInfo && chartInfo.signal === 'BUY' && (
+                    <div className="flex items-center gap-1.5 bg-emerald-100 border border-emerald-200 text-emerald-700 px-4 py-2 rounded-full text-base font-bold shadow-sm shadow-emerald-100 animate-in zoom-in slide-in-from-right-4">
+                      <TrendingUp size={20} strokeWidth={3} /> BUY SIGNAL
+                    </div>
+                  )}
+                  {chartInfo && chartInfo.signal === 'SELL' && (
+                    <div className="flex items-center gap-1.5 bg-rose-100 border border-rose-200 text-rose-700 px-4 py-2 rounded-full text-base font-bold shadow-sm shadow-rose-100 animate-in zoom-in slide-in-from-right-4">
+                      <TrendingDown size={20} strokeWidth={3} /> SELL SIGNAL
+                    </div>
+                  )}
+                  {chartInfo && chartInfo.signal === 'HOLD' && (
+                    <div className="flex items-center gap-1.5 bg-slate-200 border border-slate-300 text-slate-600 px-4 py-2 rounded-full text-base font-bold shadow-sm shadow-slate-200">
+                      <ArrowRightLeft size={20} strokeWidth={3} /> HOLD
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Prominent TV Chart Area */}
+              <div className="flex-1 px-8 pb-10 pt-2 relative">
+                {chartInfo && (
+                  <svg viewBox={`0 -40 ${chartInfo.vWidth} ${chartInfo.vHeight + 80}`} className="w-full h-full overflow-visible" preserveAspectRatio="none">
+                    {/* Clean TV Grid */}
+                    {[0, 0.25, 0.5, 0.75, 1].map((pct, i) => (
+                      <line key={i} x1="0" y1={chartInfo.vHeight * pct} x2={chartInfo.vWidth} y2={chartInfo.vHeight * pct} stroke="#e2e8f0" strokeWidth="2" />
+                    ))}
+                    
+                    {/* Yellow Prediction Zone Background */}
+                    <rect 
+                      x={chartInfo.getX(chartInfo.data.length - 1)} 
+                      y={-40} 
+                      width={chartInfo.futurePointsCount * chartInfo.candleWidth + chartInfo.candleWidth} 
+                      height={chartInfo.vHeight + 80} 
+                      fill="#fefce8" 
+                      opacity="0.8"
+                    />
+                    <line 
+                      x1={chartInfo.getX(chartInfo.data.length - 1)} 
+                      y1={-40} 
+                      x2={chartInfo.getX(chartInfo.data.length - 1)} 
+                      y2={chartInfo.vHeight + 40} 
+                      stroke="#facc15" 
+                      strokeWidth="3" 
+                      strokeDasharray="8,8" 
+                    />
+                    
+                    {/* Extra Thick TV Candlesticks */}
+                    {chartInfo.data.map((candle, i) => {
+                      const isBull = candle.close >= candle.open;
+                      const color = isBull ? '#10b981' : '#f43f5e';
+                      
+                      const xCenter = chartInfo.getX(i);
+                      const xRect = i * chartInfo.candleWidth + chartInfo.padding;
+                      
+                      const yTopWick = chartInfo.getY(candle.high);
+                      const yBottomWick = chartInfo.getY(candle.low);
+                      const yBodyTop = chartInfo.getY(Math.max(candle.open, candle.close));
+                      const yBodyBottom = chartInfo.getY(Math.min(candle.open, candle.close));
+                      const bodyHeight = Math.max(2, yBodyBottom - yBodyTop);
+
+                      return (
+                        <g key={i}>
+                          <line x1={xCenter} y1={yTopWick} x2={xCenter} y2={yBottomWick} stroke={color} strokeWidth="2" strokeLinecap="round" />
+                          <rect x={xRect} y={yBodyTop} width={chartInfo.bodyWidth} height={bodyHeight} fill={color} stroke={color} strokeWidth="1" rx="2" />
+                        </g>
+                      );
+                    })}
+                    
+                    {/* Distinct Yellow AI Prediction Trend Line (Massive for TV) */}
+                    <polyline 
+                      points={[
+                        `${chartInfo.getX(chartInfo.data.length - 1)},${chartInfo.getY(chartInfo.lastSma)}`,
+                        ...chartInfo.futurePoints.map((val, i) => `${chartInfo.getX(chartInfo.data.length + i)},${chartInfo.getY(val)}`)
+                      ].join(' ')} 
+                      fill="none" 
+                      stroke="#eab308" 
+                      strokeWidth="5" 
+                      strokeLinecap="round" 
+                      strokeLinejoin="round" 
+                      filter="drop-shadow(0px 4px 6px rgba(234, 179, 8, 0.4))"
+                    />
+                    
+                    {/* Future Indicator Target Node */}
+                    <circle 
+                      cx={chartInfo.getX(chartInfo.data.length + chartInfo.futurePoints.length - 1)} 
+                      cy={chartInfo.getY(chartInfo.futurePoints[chartInfo.futurePoints.length-1])} 
+                      r="8" 
+                      fill="#ffffff"
+                      stroke="#eab308"
+                      strokeWidth="4" 
+                      filter="drop-shadow(0px 2px 4px rgba(0,0,0,0.3))"
+                    />
+                  </svg>
+                )}
+
+                {/* Chart Legend Footer */}
+                <div className="absolute bottom-0 left-1/2 -translate-x-1/2 flex items-center gap-10 text-xs font-black text-slate-400 uppercase tracking-widest pb-2">
+                  <div className="flex items-center gap-3"><div className="w-4 h-4 bg-emerald-500 rounded-md shadow-sm shadow-emerald-500/20"></div> Bull Market</div>
+                  <div className="flex items-center gap-3"><div className="w-4 h-4 bg-rose-500 rounded-md shadow-sm shadow-rose-500/20"></div> Bear Market</div>
+                  <div className="flex items-center gap-3"><div className="w-8 h-1.5 bg-yellow-500 rounded-full shadow-sm shadow-yellow-500/20"></div> AI Forecast Trajectory</div>
+                </div>
+              </div>
+
+            </div>
+
+          </div>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
